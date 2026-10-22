@@ -310,7 +310,7 @@ function ColumnCarousel({ column }: { column: ColumnData }) {
 
 export function ThreeColumnCarousel() {
   const [columns, setColumns] = useState<ColumnData[]>(COLUMNS_DATA);
-  const [brochureLink, setBrochureLink] = useState("https://drive.google.com/file/d/1CzrsV32FaXRc79ZHvfneH4dZbinqriDH/view?usp=sharing");
+  const [brochureLink, setBrochureLink] = useState("/documents/FGC-Brochure-2026-27.pdf");
 
   useEffect(() => {
     async function fetchBrochureLink() {

@@ -17,7 +17,7 @@ export function SidebarCards() {
                 const majorEventItems = data?.major_events_text || data?.major_events?.items || ['Annual Sports Day', 'Cultural Fest 2026', 'Inter-college Debate'];
 
                 const brochureImage = '/images/college-brochure-updated.png';
-                const brochureLink = data?.brochure_link || "https://drive.google.com/file/d/1CzrsV32FaXRc79ZHvfneH4dZbinqriDH/view?usp=sharing";
+                const brochureLink = data?.brochure_link || "/documents/FGC-Brochure-2026-27.pdf";
 
                 // Use data from page-8 exclusively
                 const monthThatWas = data?.month_that_was_items || [

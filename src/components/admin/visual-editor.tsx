@@ -471,11 +471,10 @@ export function VisualEditor({ value, onChange, placeholder }: VisualEditorProps
                             <button
                                 type="button"
                                 onClick={() => setImageTab('upload')}
-                                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                                    imageTab === 'upload'
+                                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${imageTab === 'upload'
                                         ? 'bg-white text-slate-900 shadow-sm'
                                         : 'text-slate-600 hover:text-slate-900'
-                                }`}
+                                    }`}
                             >
                                 <UploadCloud className="w-4 h-4 text-[#800000]" />
                                 Upload from Computer
@@ -483,11 +482,10 @@ export function VisualEditor({ value, onChange, placeholder }: VisualEditorProps
                             <button
                                 type="button"
                                 onClick={() => setImageTab('url')}
-                                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                                    imageTab === 'url'
+                                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${imageTab === 'url'
                                         ? 'bg-white text-slate-900 shadow-sm'
                                         : 'text-slate-600 hover:text-slate-900'
-                                }`}
+                                    }`}
                             >
                                 <Globe className="w-4 h-4 text-blue-900" />
                                 Paste Image URL

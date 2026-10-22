@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { auth } from '@/lib/firebase-client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -8,13 +8,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Plus, Trash2, Save, Loader2, Globe, FileEdit, ImageIcon, Star, Calendar, Bell, FileText, Clock, BookOpen, Settings, Users, Mail } from 'lucide-react';
+import { Plus, Trash2, Save, Loader2, Globe, FileEdit, ImageIcon, Star, Calendar, Bell, FileText, Clock, BookOpen, Settings, Users, Mail, Upload, CheckCircle, ExternalLink } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { VisualEditor } from '@/components/admin/visual-editor';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CMS_DEFAULTS } from '@/lib/cms-defaults';
 import { ImageUpload } from '@/components/admin/image-upload';
+import { BrochurePdfUpload } from '@/components/admin/brochure-pdf-upload';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 const PAGE_GROUPS = [
@@ -1538,23 +1539,21 @@ export default function ManageContentPage() {
 
                                                             <div className="bg-indigo-50/50 p-6 rounded-xl border border-indigo-100">
                                                                 <h3 className="text-lg font-bold text-indigo-900 mb-6 flex items-center gap-2">
-                                                                    <FileText className="size-5" /> {"College Brochure"}
+                                                                    <FileText className="size-5" /> College Brochure
                                                                 </h3>
-                                                                <div className="space-y-4">
+                                                                <div className="space-y-5">
+                                                                    {/* PDF Upload */}
+                                                                    <BrochurePdfUpload
+                                                                        currentLink={page8Data.brochure_link}
+                                                                        onLinkChange={(url) => setPage8Data({ ...page8Data, brochure_link: url })}
+                                                                    />
+                                                                    {/* Cover Image */}
                                                                     <ImageUpload
-                                                                        label="Brochure Cover Image"
+                                                                        label="Brochure Cover Image (optional)"
                                                                         value={page8Data.brochure_image}
                                                                         onChange={(url) => setPage8Data({ ...page8Data, brochure_image: url })}
                                                                         folder="home/sidebar"
                                                                     />
-                                                                    <div className="space-y-2">
-                                                                        <Label className="text-xs font-bold uppercase">Google Drive / View Link</Label>
-                                                                        <Input
-                                                                            value={page8Data.brochure_link}
-                                                                            onChange={(e) => setPage8Data({ ...page8Data, brochure_link: e.target.value })}
-                                                                            placeholder="https://drive.google.com/..."
-                                                                        />
-                                                                    </div>
                                                                 </div>
                                                             </div>
 

@@ -1176,7 +1176,8 @@ export const CMS_DEFAULTS: Record<string, { title: string; content: string; imag
             </ul>
         `,
         brochure_image: '/images/magazine-2025-26-cover.png',
-        brochure_alt: 'College Magazine',
+        brochure_alt: 'College Brochure 2026-27',
+        brochure_link: '/documents/FGC-Brochure-2026-27.pdf',
         upcoming_events_text: [
             'Internal Assessment - Jan 20',
             'Republic Day Celebration - Jan 26',
