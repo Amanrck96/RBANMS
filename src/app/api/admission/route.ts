@@ -81,13 +81,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: 'Invalid request body' }, { status: 400 });
     }
     const data = rawBody as AdmissionRequestPayload;
-    
+
     // 1. Generate Application Number Sequentially
     let sequentialId = 1;
     try {
       const counterData = JSON.parse(fs.readFileSync(COUNTER_FILE, 'utf-8'));
       sequentialId = counterData.currentNumber || 1;
-      
+
       // Increment and save for the next application
       fs.writeFileSync(COUNTER_FILE, JSON.stringify({ currentNumber: sequentialId + 1 }));
     } catch (fsErr) {
@@ -100,7 +100,7 @@ export async function POST(req: Request) {
     const formattedId = String(sequentialId).padStart(4, '0');
     const appNum = `RFGC-${date.getFullYear()}-${formattedId}`;
     const admissionNumber = `ADM-${formattedId}`;
-    
+
     // Check Google Service Account credentials for Sheets API
     const googleClientEmail = process.env.GOOGLE_CLIENT_EMAIL || '';
     const googlePrivateKey = process.env.GOOGLE_PRIVATE_KEY || '';
@@ -119,12 +119,12 @@ export async function POST(req: Request) {
     let driveLink = "";
     let sheetErrorMsg = "";
     let emailErrorMsg = "";
-    
+
     // (Google Sheet logic moved down below Google Drive logic)
 
     let pdfBase64 = data.generatedPdfBase64 || "";
     let buffer: Buffer | null = null;
-    
+
     if (pdfBase64) {
       buffer = Buffer.from(pdfBase64, 'base64');
     } else {
@@ -166,10 +166,10 @@ export async function POST(req: Request) {
         try {
           const base64Data = data.photoBase64.split(',')[1];
           const isPng = data.photoBase64.includes('image/png');
-          const photoImage = isPng 
+          const photoImage = isPng
             ? await pdfDoc.embedPng(Buffer.from(base64Data, 'base64'))
             : await pdfDoc.embedJpg(Buffer.from(base64Data, 'base64'));
-            
+
           page.drawImage(photoImage, { x: width - 120, y: height - 150, width: 90, height: 120 });
         } catch (e) {
           console.error("Failed to embed photo:", e);
@@ -217,7 +217,7 @@ export async function POST(req: Request) {
           lines.push(...breakText(line, maxLenContext));
         });
         if (lines.length === 0) lines = [' - '];
-        
+
         lines.forEach((line, idx) => {
           drawText(line, false, 10, x2);
           if (idx < lines.length - 1) {
@@ -233,13 +233,13 @@ export async function POST(req: Request) {
       printLine('Nationality', data.nationality); printLine('Religion', data.religion, 300, 400); nextLine();
       printLine('Caste', data.caste); printLine('Category', data.category, 300, 400); nextLine();
       printLine('Mother Tongue', data.motherTongue); nextLine();
-      
+
       nextLine(10);
       drawText('Contact Details', true, 12); nextLine(20);
       printLine('Mobile', data.mobile); printLine('Email', data.email, 300, 400); nextLine();
       printLine('Address', data.address); nextLine();
       printLine('Pin Code', data.pinCode); printLine('Blood Group', data.bloodGroup, 300, 400); nextLine();
-      
+
       nextLine(10);
       drawText('Parents Details', true, 12); nextLine(20);
       printLine("Father's Name", data.fatherName); printLine("Mother's Name", data.motherName, 300, 400); nextLine();
@@ -247,7 +247,7 @@ export async function POST(req: Request) {
 
       nextLine(10);
       drawText('Marks Details', true, 12); nextLine(20);
-      if(Array.isArray(data.marksDetails)) {
+      if (Array.isArray(data.marksDetails)) {
         data.marksDetails.filter((m: any) => m.examination && m.board).forEach((m: any) => {
           drawText(`${m.examination}  |  Max: ${m.maxMarks}  |  Obt: ${m.obtainedMarks}  |  Reg: ${m.registerNo}`, false, 10, 60);
           nextLine();
@@ -256,12 +256,12 @@ export async function POST(req: Request) {
 
       nextLine(10);
       drawText('Documents Submitted', true, 12); nextLine(20);
-      if(data.docs) {
-        const docNames = Object.entries(data.docs).filter(([k,v]) => v).map(([k]) => k).join(", ");
+      if (data.docs) {
+        const docNames = Object.entries(data.docs).filter(([k, v]) => v).map(([k]) => k).join(", ");
         drawText(docNames, false, 10, 60);
         nextLine();
       }
-      
+
       nextLine(10);
       drawText('Extra Info', true, 12); nextLine(20);
       printLine('Extra Curricular', data.extraCurricular); nextLine();
@@ -423,12 +423,12 @@ export async function POST(req: Request) {
           text: `A new admission application has been submitted by ${data.fullName} for ${data.courseApplied}. \n\nApplication No: ${appNum}\n\nPlease find the PDF attached.`,
           attachments: buffer
             ? [
-                {
-                  filename: `Admission_${appNum}_${data.fullName || 'Applicant'}.pdf`,
-                  content: buffer,
-                  contentType: 'application/pdf',
-                },
-              ]
+              {
+                filename: `Admission_${appNum}_${data.fullName || 'Applicant'}.pdf`,
+                content: buffer,
+                contentType: 'application/pdf',
+              },
+            ]
             : [],
         };
 
@@ -441,8 +441,8 @@ export async function POST(req: Request) {
       }
     }
 
-    return NextResponse.json({ 
-      success: true, 
+    return NextResponse.json({
+      success: true,
       applicationNumber: appNum,
       pdfBase64: pdfBase64,
       sheetSuccess,
