@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server';
-import { google } from 'googleapis';
+import { createHash } from 'crypto';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import fs from 'fs';
 import path from 'path';
+import { getGoogleAccessToken } from '@/lib/google-auth';
+import { getTransporter } from '@/lib/email';
 
 // Body size limit is managed by Next.js app router defaults or deployment platform.
 // For Vercel, it defaults to 4.5MB. We optimized the client side to keep PDF within limit.
 
-// Define path for local counter file
+// Define path for local counter file (Cloudflare Workers filesystem is ephemeral/read-only, so reads/writes gracefully fall back)
 const COUNTER_FILE = path.join(process.cwd(), 'application_counter.json');
 
 interface AdmissionMarkDetail {
@@ -54,16 +56,6 @@ interface AdmissionRequestPayload {
   howKnown?: string;
   [key: string]: unknown;
 }
-const START_NUMBER = 1;
-
-// Ensure counter file exists locally (may fail on Vercel/read-only envs)
-try {
-  if (!fs.existsSync(COUNTER_FILE)) {
-    fs.writeFileSync(COUNTER_FILE, JSON.stringify({ currentNumber: START_NUMBER }));
-  }
-} catch (e) {
-  console.warn("Could not write to local counter file (likely read-only environment).");
-}
 
 export async function GET() {
   try {
@@ -109,28 +101,15 @@ export async function POST(req: Request) {
     const appNum = `RFGC-${date.getFullYear()}-${formattedId}`;
     const admissionNumber = `ADM-${formattedId}`;
     
-    // Prepare auth client
-    let authClient: any = null;
-    const hasGoogleCreds = process.env.GOOGLE_CLIENT_EMAIL && process.env.GOOGLE_PRIVATE_KEY;
-    
-    if (hasGoogleCreds) {
-      try {
-        const privateKey = process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, '\n');
-        authClient = new google.auth.JWT({
-          email: process.env.GOOGLE_CLIENT_EMAIL,
-          key: privateKey,
-          scopes: [
-            'https://www.googleapis.com/auth/spreadsheets',
-            'https://www.googleapis.com/auth/drive'
-          ]
-        });
-      } catch (authErr) {
-        console.error("Google Auth Setup Error:", authErr);
-      }
-    } else {
+    // Check Google Service Account credentials for Sheets API
+    const googleClientEmail = process.env.GOOGLE_CLIENT_EMAIL || '';
+    const googlePrivateKey = process.env.GOOGLE_PRIVATE_KEY || '';
+    const hasGoogleCreds = Boolean(googleClientEmail && googlePrivateKey);
+
+    if (!hasGoogleCreds) {
       console.warn("*****************************************************************************");
       console.warn("WARNING: GOOGLE_CLIENT_EMAIL and GOOGLE_PRIVATE_KEY not found in env.");
-      console.warn("To enable Auto Google Sheet Entry and Google Drive Save, you MUST add them.");
+      console.warn("To enable Auto Google Sheet Entry, you MUST add them.");
       console.warn("Returning generated PDF to user instead.");
       console.warn("*****************************************************************************");
     }
@@ -293,29 +272,47 @@ export async function POST(req: Request) {
       buffer = Buffer.from(pdfBytes);
     }
 
-    // 4. Upload PDF to Cloudinary (Service Accounts don't have Drive storage quota)
+    // 4. Upload PDF to Cloudinary via signed REST API (Service Accounts don't have Drive storage quota)
     let driveErrorMsg = "";
-    if (pdfBase64 && process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET) {
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+    const cloudinaryApiKey = process.env.CLOUDINARY_API_KEY;
+    const cloudinaryApiSecret = process.env.CLOUDINARY_API_SECRET;
+    if (pdfBase64 && cloudName && cloudinaryApiKey && cloudinaryApiSecret) {
       try {
-        const cloudinary = require('cloudinary').v2;
-        cloudinary.config({
-          cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-          api_key: process.env.CLOUDINARY_API_KEY,
-          api_secret: process.env.CLOUDINARY_API_SECRET,
-        });
+        const timestamp = Math.floor(Date.now() / 1000);
+        const folder = 'admissions';
+        const safeName = String(data.fullName || 'Applicant').trim().replace(/\s+/g, '_').replace(/[&=]/g, '_');
+        const publicId = `Admission_${appNum}_${safeName}`;
+        const accessMode = 'public';
+        const paramsToSign = `access_mode=${accessMode}&folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`;
+        const signature = createHash('sha1')
+          .update(paramsToSign + cloudinaryApiSecret)
+          .digest('hex');
 
-        const uploadResult = await cloudinary.uploader.upload(
-          `data:application/pdf;base64,${pdfBase64}`,
-          {
-            resource_type: 'auto',
-            folder: 'admissions',
-            public_id: `Admission_${appNum}_${data.fullName.replace(/\s+/g, '_')}`,
-            access_mode: 'public',
-          }
+        const uploadForm = new FormData();
+        uploadForm.append('file', `data:application/pdf;base64,${pdfBase64}`);
+        uploadForm.append('api_key', cloudinaryApiKey);
+        uploadForm.append('timestamp', String(timestamp));
+        uploadForm.append('signature', signature);
+        uploadForm.append('access_mode', accessMode);
+        uploadForm.append('folder', folder);
+        uploadForm.append('public_id', publicId);
+
+        const cloudinaryRes = await fetch(
+          `https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`,
+          { method: 'POST', body: uploadForm }
         );
-        
+        const uploadResult = (await cloudinaryRes.json()) as {
+          secure_url?: string;
+          error?: { message?: string };
+        };
+
+        if (!cloudinaryRes.ok || !uploadResult.secure_url) {
+          throw new Error(uploadResult.error?.message || `Cloudinary HTTP ${cloudinaryRes.status}`);
+        }
+
         // Build a direct viewable URL (change /raw/ to /image/ for PDFs so browser can open inline)
-        let rawUrl = uploadResult.secure_url as string;
+        const rawUrl = uploadResult.secure_url;
         driveLink = rawUrl.replace('/raw/upload/', '/image/upload/').replace(/\.pdf$/, '.pdf');
         if (!driveLink.includes('/image/upload/')) {
           driveLink = rawUrl; // fallback
@@ -334,60 +331,76 @@ export async function POST(req: Request) {
       driveLink = "Skipped: Cloudinary credentials missing";
     }
 
-    // 5. Google Sheet Entry (Moved here to include PDF Link)
+    // 5. Google Sheet Entry via Sheets REST API v4 (Moved here to include PDF Link)
     const SPREADSHEET_ID = '1dUp8MTWqPjZM6gBsHFOu8P97SPT0Ke92VhiXxrLiLfk';
-    if (authClient) {
+    if (hasGoogleCreds) {
       try {
-        const sheets = google.sheets({ version: 'v4', auth: authClient });
+        const accessToken = await getGoogleAccessToken({
+          clientEmail: googleClientEmail,
+          privateKey: googlePrivateKey,
+          scopes: ['https://www.googleapis.com/auth/spreadsheets'],
+        });
+
         let marksStr = "";
         if (Array.isArray(data.marksDetails)) {
           marksStr = data.marksDetails.filter((m: any) => m.examination && m.board).map((m: any) => `${m.examination}: ${m.obtainedMarks}/${m.maxMarks} (Reg: ${m.registerNo})`).join(" | ");
         }
         let docsStr = "";
         if (data.docs) {
-          docsStr = Object.entries(data.docs).filter(([k,v]) => v).map(([k]) => k.toUpperCase()).join(", ");
+          docsStr = Object.entries(data.docs).filter(([, v]) => v).map(([k]) => k.toUpperCase()).join(", ");
         }
 
         const addressCombined = [data.permanentAddress, data.pinCode, data.addressContact].filter(Boolean).join(', ');
 
-        await sheets.spreadsheets.values.append({
-          spreadsheetId: SPREADSHEET_ID,
-          range: 'Sheet1!A:AA',
-          valueInputOption: 'USER_ENTERED',
-          requestBody: {
-            values: [
-              [
-                appNum,
-                admissionNumber,
-                data.courseApplied || '',
-                data.fullName || '',
-                data.gender || '',
-                data.percentage || '',
-                data.dob || '',
-                data.age || '',
-                data.village || data.taluk || '',
-                data.state || '',
-                data.nationality || '',
-                data.religion || '',
-                data.caste || '',
-                data.category || '',
-                data.motherTongue || '',
-                data.contactNumber || data.mobile || '',
-                data.email || '',
-                String(addressCombined || data.address || '').replace(/\n/g, ', '),
-                data.fatherName || '',
-                data.motherName || '',
-                data.guardianName || '',
-                marksStr,
-                docsStr,
-                data.declarationDate || '',
-                data.extraCurricular || '',
-                data.howKnown || '',
-                driveLink
+        const sheetRes = await fetch(
+          `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent('Sheet1!A:AA')}:append?valueInputOption=USER_ENTERED`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              values: [
+                [
+                  appNum,
+                  admissionNumber,
+                  data.courseApplied || '',
+                  data.fullName || '',
+                  data.gender || '',
+                  data.percentage || '',
+                  data.dob || '',
+                  data.age || '',
+                  data.village || data.taluk || '',
+                  data.state || '',
+                  data.nationality || '',
+                  data.religion || '',
+                  data.caste || '',
+                  data.category || '',
+                  data.motherTongue || '',
+                  data.contactNumber || data.mobile || '',
+                  data.email || '',
+                  String(addressCombined || data.address || '').replace(/\n/g, ', '),
+                  data.fatherName || '',
+                  data.motherName || '',
+                  data.guardianName || '',
+                  marksStr,
+                  docsStr,
+                  data.declarationDate || '',
+                  data.extraCurricular || '',
+                  data.howKnown || '',
+                  driveLink
+                ]
               ]
-            ]
+            })
           }
-        });
+        );
+
+        if (!sheetRes.ok) {
+          const errText = await sheetRes.text();
+          throw new Error(`Sheets API HTTP ${sheetRes.status}: ${errText}`);
+        }
+
         console.log("Appended to Google Sheets");
         sheetSuccess = true;
       } catch (sheetErr: any) {
@@ -396,18 +409,11 @@ export async function POST(req: Request) {
       }
     }
 
-    // NEW FREE SOLUTION: Send PDF via Email using existing Nodemailer details setup
+    // Send PDF via Email using shared Nodemailer transporter
     let emailSuccess = false;
     if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
       try {
-        const nodemailer = require('nodemailer');
-        const transporter = nodemailer.createTransport({
-          service: 'gmail',
-          auth: {
-            user: process.env.GMAIL_USER,
-            pass: process.env.GMAIL_APP_PASSWORD,
-          },
-        });
+        const transporter = getTransporter();
 
         // Send to Admin
         const mailOptions = {
@@ -415,13 +421,15 @@ export async function POST(req: Request) {
           to: [process.env.ADMIN_EMAIL || process.env.GMAIL_USER, data.email].filter(Boolean).join(','),
           subject: `New Admission Application - ${appNum} (${data.fullName})`,
           text: `A new admission application has been submitted by ${data.fullName} for ${data.courseApplied}. \n\nApplication No: ${appNum}\n\nPlease find the PDF attached.`,
-          attachments: [
-            {
-              filename: `Admission_${appNum}_${data.fullName}.pdf`,
-              content: buffer,
-              contentType: 'application/pdf'
-            }
-          ]
+          attachments: buffer
+            ? [
+                {
+                  filename: `Admission_${appNum}_${data.fullName || 'Applicant'}.pdf`,
+                  content: buffer,
+                  contentType: 'application/pdf',
+                },
+              ]
+            : [],
         };
 
         await transporter.sendMail(mailOptions);
