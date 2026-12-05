@@ -6,6 +6,27 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
 
+  turbopack: {
+    resolveAlias: {
+      'firebase/app': {
+        browser: './node_modules/firebase/app/dist/esm/index.esm.js',
+        default: './src/lib/firebase-ssr-stub.ts',
+      },
+      'firebase/auth': {
+        browser: './node_modules/firebase/auth/dist/esm/index.esm.js',
+        default: './src/lib/firebase-ssr-stub.ts',
+      },
+      'firebase/firestore': {
+        browser: './node_modules/firebase/firestore/dist/esm/index.esm.js',
+        default: './src/lib/firebase-ssr-stub.ts',
+      },
+      'firebase/storage': {
+        browser: './node_modules/firebase/storage/dist/esm/index.esm.js',
+        default: './src/lib/firebase-ssr-stub.ts',
+      },
+    },
+  },
+
   images: {
     remotePatterns: [
       {
@@ -116,4 +137,8 @@ const nextConfig: NextConfig = {
 
 export default nextConfig;
 
-import('@opennextjs/cloudflare').then((m) => m.initOpenNextCloudflareForDev());
+if (process.env.NODE_ENV === 'development') {
+  import('@opennextjs/cloudflare').then((m) =>
+    m.initOpenNextCloudflareForDev({ remoteBindings: false })
+  );
+}

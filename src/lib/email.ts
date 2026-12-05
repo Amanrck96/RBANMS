@@ -6,8 +6,8 @@ import nodemailer from "nodemailer";
 // - GMAIL_APP_PASSWORD: your Gmail App Password
 
 export function getTransporter() {
-  const userRaw = process.env.GMAIL_USER || "info@rbanmsfgc.edu.in";
-  const passRaw = process.env.GMAIL_APP_PASSWORD || "fzhqegcjicvqroea";
+  const userRaw = process.env.GMAIL_USER;
+  const passRaw = process.env.GMAIL_APP_PASSWORD;
   const user = userRaw?.trim();
   const pass = passRaw?.replace(/\s+/g, "").trim();
 

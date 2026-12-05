@@ -9,6 +9,51 @@ import path from 'path';
 
 // Define path for local counter file
 const COUNTER_FILE = path.join(process.cwd(), 'application_counter.json');
+
+interface AdmissionMarkDetail {
+  examination?: string;
+  board?: string;
+  maxMarks?: string | number;
+  obtainedMarks?: string | number;
+  registerNo?: string;
+}
+
+interface AdmissionRequestPayload {
+  generatedPdfBase64?: string;
+  photoBase64?: string;
+  courseApplied?: string;
+  fullName?: string;
+  gender?: string;
+  percentage?: string | number;
+  dob?: string;
+  age?: string | number;
+  birthPlace?: string;
+  village?: string;
+  taluk?: string;
+  state?: string;
+  nationality?: string;
+  religion?: string;
+  caste?: string;
+  category?: string;
+  motherTongue?: string;
+  mobile?: string;
+  contactNumber?: string;
+  email?: string;
+  address?: string;
+  permanentAddress?: string;
+  addressContact?: string;
+  pinCode?: string | number;
+  bloodGroup?: string;
+  fatherName?: string;
+  motherName?: string;
+  guardianName?: string;
+  marksDetails?: AdmissionMarkDetail[];
+  docs?: Record<string, unknown>;
+  declarationDate?: string;
+  extraCurricular?: string;
+  howKnown?: string;
+  [key: string]: unknown;
+}
 const START_NUMBER = 1;
 
 // Ensure counter file exists locally (may fail on Vercel/read-only envs)
@@ -39,7 +84,11 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const data = await req.json();
+    const rawBody = await req.json();
+    if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+      return NextResponse.json({ success: false, error: 'Invalid request body' }, { status: 400 });
+    }
+    const data = rawBody as AdmissionRequestPayload;
     
     // 1. Generate Application Number Sequentially
     let sequentialId = 1;

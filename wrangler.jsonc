@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "main": ".open-next/worker.js",
-  "name": "rbanms",
+  "main": "custom-worker.ts",
+  "name": "rbanmsfgc",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": [
     "nodejs_compat",
@@ -15,7 +15,26 @@
     {
       // Self-reference service binding; must match the Worker name above.
       "binding": "WORKER_SELF_REFERENCE",
-      "service": "rbanms"
+      "service": "rbanmsfgc"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "CollegeAssistantAgent",
+        "class_name": "CollegeAssistantAgent"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "CollegeAssistantAgent"
+      ]
     }
   ],
   "observability": {

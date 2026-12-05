@@ -5,6 +5,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { AuthProvider } from '@/hooks/useAuth';
 import WhatsAppButton from '@/components/layout/whatsapp-button';
 import ApplyNowButton from '@/components/layout/apply-now-button';
+import CollegeAssistantLoader from '@/components/layout/college-assistant-loader';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://www.rbanmsfgc.edu.in/'),
@@ -41,6 +42,10 @@ export const metadata: Metadata = {
   },
   alternates: {
     canonical: 'https://www.rbanmsfgc.edu.in/',
+  },
+  icons: {
+    icon: '/icon.png',
+    apple: '/apple-icon.png',
   },
 };
 
@@ -86,6 +91,7 @@ export default function RootLayout({
           {children}
         </AuthProvider>
         <Toaster />
+        <CollegeAssistantLoader />
         <WhatsAppButton />
         <ApplyNowButton />
       </body>
