@@ -69,7 +69,12 @@ function decodeJsonBase64Url<T>(input: string): T {
 }
 
 export function normalizePrivateKey(rawKey: string): string {
-  return rawKey.trim().replace(/^"/, '').replace(/"$/, '').replace(/\\n/g, '\n');
+  return rawKey
+    .trim()
+    .replace(/^["']+|["']+$/g, '')
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n');
 }
 
 async function importPkcs8PrivateKey(pem: string): Promise<CryptoKey> {
@@ -89,13 +94,18 @@ async function importPkcs8PrivateKey(pem: string): Promise<CryptoKey> {
     bytes[i] = binary.charCodeAt(i);
   }
 
-  return crypto.subtle.importKey(
-    'pkcs8',
-    bytes.buffer as ArrayBuffer,
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
+  try {
+    return await crypto.subtle.importKey(
+      'pkcs8',
+      bytes.buffer as ArrayBuffer,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`Invalid PKCS8 private key (b64Len=${base64Body.length}, bytes=${bytes.length}): ${message}`);
+  }
 }
 
 /**
